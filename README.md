@@ -94,6 +94,6 @@ Ensure you have explicit permission before scanning any targets. Illegal or unau
 MIT License - Educational and authorized testing purposes only.
 
 <div align="center">
-<b>Made with ❤️ by moulitharan02</b><br>
+<b>Made by moulitharan02</b><br>
 <a href="https://github.com/moulitharan02/WebRecon-/issues">Report Bug</a> · <a href="https://github.com/moulitharan02/WebRecon-/issues">Request Feature</a>
 </div>
