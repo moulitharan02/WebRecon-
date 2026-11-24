@@ -248,6 +248,7 @@ main_menu() {
         echo -e "    ${GREEN}[1]${RESET}  🎯 Single Target Assessment (Interactive)"
         echo -e "    ${GREEN}[2]${RESET}  📁 Multiple Targets Assessment (from file)"
         echo -e "    ${GREEN}[3]${RESET}  ⚡ Subdomain List Scan (Skip Recon)"
+        echo -e "    ${GREEN}[R]${RESET}  🔄 Resume Interrupted Assessment (Checkpoint)"
         echo -e "    ${GREEN}[4]${RESET}  📊 View Assessment History (SQLite Database)"
         echo -e "    ${GREEN}[5]${RESET}  🔄 Compare Two Historical Scans (Diff Engine)"
         echo -e "    ${GREEN}[6]${RESET}  🛡️  Analyst Investigation Queue"
@@ -261,6 +262,7 @@ main_menu() {
         echo -e "    ${YELLOW}[H]${RESET}  📖 Help & Architecture Guide"
         echo -e "    ${YELLOW}[L]${RESET}  📋 View Logs"
         echo ""
+        echo -e "    ${RED}[99]${RESET} 🧹 Clean & Reset Workspace"
         echo -e "    ${RED}[0]${RESET}  👋 Exit"
         echo ""
         echo -ne "    ${CYAN}>${RESET} "
@@ -272,13 +274,25 @@ main_menu() {
             2) run_file_assessment ;;
             3)
                 echo ""
-                echo -ne "${CYAN}Enter subdomains file: ${RESET}"
+                echo -ne "${CYAN}Target domain name: ${RESET}"
+                read -r tname
+                echo -ne "${CYAN}Subdomains file path: ${RESET}"
                 read -r sfile
+                tname=$(echo "$tname" | xargs)
                 sfile=$(echo "$sfile" | xargs)
                 if [[ -f "$sfile" ]]; then
-                    python3 "$SCRIPT_DIR/core/main.py" --targets-file "$sfile" --profile "vulnerability"
+                    python3 "$SCRIPT_DIR/core/main.py" ${tname:+--target "$tname"} --subdomains-file "$sfile" --profile "standard"
                     read -p "Press Enter to continue..."
+                else
+                    error "File not found!"
+                    sleep 1
                 fi
+                ;;
+            r)
+                echo ""
+                status "Checking for interrupted checkpoints..."
+                python3 "$SCRIPT_DIR/core/main.py" --resume LATEST
+                read -p "Press Enter to continue..."
                 ;;
             4)
                 python3 "$SCRIPT_DIR/core/main.py" --list-scans
@@ -315,6 +329,22 @@ main_menu() {
                 tail -n 40 "$LOG_FILE" 2>/dev/null || echo "No logs found."
                 echo ""
                 read -p "Press Enter to continue..."
+                ;;
+            99)
+                echo ""
+                echo -e "${BOLD}${RED}🧹 CLEAN & RESET WORKSPACE${RESET}"
+                echo -e "${YELLOW}⚠️  This will remove database, logs, and checkpoints under $WORKSPACE.${RESET}"
+                echo -ne "${RED}Are you sure? (y/N): ${RESET}"
+                read -r confirm
+                confirm=$(echo "$confirm" | xargs)
+                if [[ "${confirm,,}" == "y" ]]; then
+                    rm -rf "$WORKSPACE"
+                    mkdir -p "$WORKSPACE" "$WORKSPACE/checkpoints"
+                    success "Workspace cleaned and reset."
+                else
+                    echo -e "${CYAN}Cancelled. No changes made.${RESET}"
+                fi
+                sleep 1
                 ;;
             0)
                 echo -e "\n${GREEN}👋 Thanks for using ReconForge v5.0! Stay safe.${RESET}\n"

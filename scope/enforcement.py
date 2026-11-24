@@ -57,6 +57,29 @@ class ScopeEnforcer:
 
         return allowed, rejected
 
+    def filter_targets(self, targets: List[str]) -> Tuple[List[str], List[ScopeDecision]]:
+        """Filters a mixed list of targets (hostnames, IPs, or URLs) accurately."""
+        allowed: List[str] = []
+        rejected: List[ScopeDecision] = []
+
+        for t in targets:
+            cleaned = t.strip()
+            if not cleaned:
+                continue
+
+            if cleaned.startswith("http://") or cleaned.startswith("https://"):
+                decision = self.validator.validate_url(cleaned)
+            else:
+                decision = self.validator.validate_host(cleaned)
+
+            if decision.in_scope:
+                allowed.append(cleaned)
+            else:
+                rejected.append(decision)
+                self.rejected_log.append(decision)
+
+        return allowed, rejected
+
     def filter_urls(self, urls: List[str]) -> Tuple[List[str], List[ScopeDecision]]:
         """Filters a list of URLs against scope and excluded paths."""
         allowed: List[str] = []

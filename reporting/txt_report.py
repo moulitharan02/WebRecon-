@@ -27,12 +27,12 @@ class TxtReporter:
         tasks = assessment_data.get("investigation_tasks", [])
         leads = assessment_data.get("correlated_leads", [])
 
-        # Count findings by severity
-        crit_count = sum(1 for f in findings if f.get("severity") == "CRITICAL")
-        high_count = sum(1 for f in findings if f.get("severity") == "HIGH")
-        med_count = sum(1 for f in findings if f.get("severity") == "MEDIUM")
-        low_count = sum(1 for f in findings if f.get("severity") == "LOW")
-        info_count = sum(1 for f in findings if f.get("severity") == "INFO")
+        # Count findings by severity (case-insensitive)
+        crit_count = sum(1 for f in findings if (f.get("severity") or "").upper() == "CRITICAL")
+        high_count = sum(1 for f in findings if (f.get("severity") or "").upper() == "HIGH")
+        med_count = sum(1 for f in findings if (f.get("severity") or "").upper() == "MEDIUM")
+        low_count = sum(1 for f in findings if (f.get("severity") or "").upper() == "LOW")
+        info_count = sum(1 for f in findings if (f.get("severity") or "").upper() == "INFO")
 
         lines = [
             "================================================================================",

@@ -285,3 +285,72 @@ class StorageManager:
                 )
             conn.commit()
             return True
+
+    def save_checkpoint(
+        self,
+        scan_id: str,
+        target: str,
+        profile: str,
+        stage: str,
+        state: Dict[str, Any]
+    ) -> None:
+        """Saves assessment checkpoint in SQLite and legacy checkpoint file."""
+        now_str = datetime.now(timezone.utc).isoformat()
+        state_json = json.dumps(state)
+
+        with self._get_connection() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO checkpoints (scan_id, target, profile, last_completed_stage, saved_state, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (scan_id, target, profile, stage, state_json, now_str)
+            )
+            conn.commit()
+
+        # Also write legacy compatible checkpoint file in ~/.reconforge/checkpoints
+        try:
+            ckpt_dir = self.db_path.parent / "checkpoints"
+            ckpt_dir.mkdir(parents=True, exist_ok=True)
+            ckpt_file = ckpt_dir / f"{target}.checkpoint"
+            with open(ckpt_file, "w", encoding="utf-8") as f:
+                f.write(f"{stage}\n{scan_id}\n")
+        except Exception:
+            pass
+
+    def get_checkpoint(self, scan_id_or_target: str) -> Optional[Dict[str, Any]]:
+        """Retrieves checkpoint by scan_id or target name."""
+        with self._get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                """
+                SELECT * FROM checkpoints
+                WHERE scan_id = ? OR target = ?
+                ORDER BY updated_at DESC LIMIT 1
+                """,
+                (scan_id_or_target, scan_id_or_target)
+            )
+            row = cur.fetchone()
+            if not row:
+                return None
+            d = dict(row)
+            d["saved_state"] = json.loads(d["saved_state"]) if d.get("saved_state") else {}
+            return d
+
+    def clear_checkpoint(self, scan_id: str, target: Optional[str] = None) -> None:
+        """Clears checkpoint upon successful scan completion."""
+        with self._get_connection() as conn:
+            conn.execute("DELETE FROM checkpoints WHERE scan_id = ?", (scan_id,))
+            if target:
+                conn.execute("DELETE FROM checkpoints WHERE target = ?", (target,))
+            conn.commit()
+
+        # Remove legacy checkpoint file
+        if target:
+            try:
+                ckpt_file = self.db_path.parent / "checkpoints" / f"{target}.checkpoint"
+                if ckpt_file.exists():
+                    ckpt_file.unlink()
+            except Exception:
+                pass
+

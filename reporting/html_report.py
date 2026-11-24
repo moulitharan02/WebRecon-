@@ -29,11 +29,11 @@ class HtmlReporter:
         leads = assessment_data.get("correlated_leads", [])
         tasks = assessment_data.get("investigation_tasks", [])
 
-        crit_count = sum(1 for f in findings if f.get("severity") == "CRITICAL")
-        high_count = sum(1 for f in findings if f.get("severity") == "HIGH")
-        med_count = sum(1 for f in findings if f.get("severity") == "MEDIUM")
-        low_count = sum(1 for f in findings if f.get("severity") == "LOW")
-        info_count = sum(1 for f in findings if f.get("severity") == "INFO")
+        crit_count = sum(1 for f in findings if (f.get("severity") or "").upper() == "CRITICAL")
+        high_count = sum(1 for f in findings if (f.get("severity") or "").upper() == "HIGH")
+        med_count = sum(1 for f in findings if (f.get("severity") or "").upper() == "MEDIUM")
+        low_count = sum(1 for f in findings if (f.get("severity") or "").upper() == "LOW")
+        info_count = sum(1 for f in findings if (f.get("severity") or "").upper() == "INFO")
 
         # Prepare JSON dumps for embedded client-side search/filtering
         assets_json = json.dumps(assets)

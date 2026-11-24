@@ -48,6 +48,14 @@ class HttpProberModule(BaseModule):
                 try:
                     data = json.loads(line_str)
                     url = data.get("url", "")
+                    # Revalidate final URL against scope (prevent scanning out-of-scope redirect destinations)
+                    if self.scope_enforcer and url:
+                        if not self.scope_enforcer.is_target_allowed(url):
+                            self.logger.warning(
+                                f"Redirect target '{url}' is outside authorized scope. Excluding from active inventory."
+                            )
+                            continue
+
                     host = data.get("input", data.get("host", ""))
                     port = int(data.get("port", 443 if url.startswith("https") else 80))
                     status_code = int(data.get("status_code", 0))

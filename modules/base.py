@@ -59,7 +59,7 @@ class BaseModule(ABC):
         approved_targets = targets
         warnings = []
         if self.scope_enforcer:
-            approved_targets, rejected = self.scope_enforcer.filter_hosts(targets)
+            approved_targets, rejected = self.scope_enforcer.filter_targets(targets)
             if rejected:
                 self.logger.info(
                     f"ScopeEnforcer filtered out {len(rejected)} out-of-scope targets before '{self.name}'."

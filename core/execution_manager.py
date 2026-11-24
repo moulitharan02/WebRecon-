@@ -107,7 +107,15 @@ class ExecutionManager:
         if resolved_cmd:
             resolved_cmd[0] = self.resolve_binary(resolved_cmd[0])
 
-        self.logger.debug(f"Executing: {' '.join(resolved_cmd)} (timeout: {effective_timeout}s)")
+        # Redact secrets for log hygiene
+        safe_log_cmd = []
+        for arg in resolved_cmd:
+            if any(k in arg.lower() for k in ["token", "secret", "password", "key=", "webhook"]):
+                safe_log_cmd.append("[REDACTED_SECRET]")
+            else:
+                safe_log_cmd.append(arg)
+
+        self.logger.debug(f"Executing: {' '.join(safe_log_cmd)} (timeout: {effective_timeout}s)")
 
         try:
             process = subprocess.Popen(

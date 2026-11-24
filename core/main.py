@@ -30,6 +30,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     parser.add_argument("--target", "-t", type=str, help="Single target domain or IP to assess")
     parser.add_argument("--targets-file", "-f", type=str, help="Path to file containing list of targets")
+    parser.add_argument("--subdomains-file", type=str, help="Path to pre-collected subdomain list (skips recon phase)")
+    parser.add_argument("--resume", nargs="?", const="LATEST", metavar="SCAN_ID", help="Resume an interrupted scan from checkpoint")
     parser.add_argument(
         "--profile", "-p",
         type=str,
@@ -160,12 +162,63 @@ def main():
             logger.error(str(e))
         return
 
+    if args.resume:
+        orchestrator = AssessmentOrchestrator(config_manager=config, storage_manager=storage)
+        resume_id = args.resume
+        target_name = args.target or ""
+        if resume_id == "LATEST":
+            with storage._get_connection() as conn:
+                cur = conn.cursor()
+                cur.execute("SELECT scan_id, target FROM checkpoints ORDER BY updated_at DESC LIMIT 1")
+                row = cur.fetchone()
+                if not row:
+                    logger.error("No active checkpoints found to resume.")
+                    return
+                resume_id = row[0]
+                target_name = row[1]
+        else:
+            ckpt = storage.get_checkpoint(resume_id)
+            if ckpt:
+                target_name = ckpt["target"]
+            elif not target_name:
+                target_name = resume_id
+
+        result = orchestrator.run_assessment(
+            target=target_name,
+            profile_name=args.profile,
+            scope_path=args.scope,
+            resume_scan_id=resume_id
+        )
+        print("\n✅ Resumed Assessment Run Summary:")
+        print(f"   Scan ID:    {result['scan_id']}")
+        print(f"   Target:     {result['target']}")
+        print(f"   Results:    {result['results_dir']}")
+        print(f"   HTML Dashboard: {result['reports']['html']}\n")
+        return
+
+    if args.subdomains_file and not args.target:
+        target_name = Path(args.subdomains_file).stem
+        orchestrator = AssessmentOrchestrator(config_manager=config, storage_manager=storage)
+        result = orchestrator.run_assessment(
+            target=target_name,
+            profile_name=args.profile,
+            scope_path=args.scope,
+            subdomains_file=args.subdomains_file
+        )
+        print("\n✅ Subdomain Assessment Run Summary:")
+        print(f"   Scan ID:    {result['scan_id']}")
+        print(f"   Target:     {result['target']}")
+        print(f"   Results:    {result['results_dir']}")
+        print(f"   HTML Dashboard: {result['reports']['html']}\n")
+        return
+
     if args.target:
         orchestrator = AssessmentOrchestrator(config_manager=config, storage_manager=storage)
         result = orchestrator.run_assessment(
             target=args.target,
             profile_name=args.profile,
-            scope_path=args.scope
+            scope_path=args.scope,
+            subdomains_file=args.subdomains_file
         )
         print("\n✅ Assessment Run Summary:")
         print(f"   Scan ID:    {result['scan_id']}")

@@ -107,4 +107,13 @@ CREATE TABLE IF NOT EXISTS investigation_tasks (
 );
 
 CREATE INDEX IF NOT EXISTS idx_tasks_scan ON investigation_tasks(scan_id);
+
+CREATE TABLE IF NOT EXISTS checkpoints (
+    scan_id TEXT PRIMARY KEY,
+    target TEXT NOT NULL,
+    profile TEXT NOT NULL,
+    last_completed_stage TEXT NOT NULL,
+    saved_state TEXT,
+    updated_at TEXT
+);
 """

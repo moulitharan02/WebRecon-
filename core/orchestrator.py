@@ -62,13 +62,32 @@ class AssessmentOrchestrator:
         self,
         target: str,
         profile_name: str = "standard",
-        scope_path: Optional[str] = None
+        scope_path: Optional[str] = None,
+        subdomains_file: Optional[str] = None,
+        resume_scan_id: Optional[str] = None
     ) -> Dict[str, Any]:
-        """Runs the assessment pipeline according to the configured profile."""
+        """Runs the assessment pipeline according to the configured profile, with resume & checkpoint support."""
         profile = self.config.get_profile(profile_name) or self.config.get_profile("standard")
-        scan_id = f"SCAN_{target}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}"
+        
+        # Check for resume
+        ckpt = None
+        if resume_scan_id:
+            ckpt = self.storage.get_checkpoint(resume_scan_id)
+            if ckpt:
+                scan_id = ckpt["scan_id"]
+                target = ckpt["target"]
+                profile_name = ckpt["profile"]
+                profile = self.config.get_profile(profile_name) or profile
+                self.logger.info(f"Resuming assessment [{scan_id}] for target '{target}' from stage '{ckpt['last_completed_stage']}'")
+            else:
+                self.logger.warning(f"No checkpoint found for '{resume_scan_id}'. Starting fresh scan.")
+                scan_id = f"SCAN_{target}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}"
+        else:
+            scan_id = f"SCAN_{target}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}"
+            self.logger.info(f"Initiating assessment [{scan_id}] for target '{target}' using profile '{profile_name}'")
 
-        self.logger.info(f"Initiating assessment [{scan_id}] for target '{target}' using profile '{profile_name}'")
+        last_stage = ckpt.get("last_completed_stage", "") if ckpt else ""
+        saved_state = ckpt.get("saved_state", {}) if ckpt else {}
 
         # 1. Setup Scope
         if scope_path and os.path.exists(scope_path):
@@ -80,54 +99,106 @@ class AssessmentOrchestrator:
         else:
             scope_snapshot = self.scope_enforcer.validator.scope_config
 
-        # 2. Register Scan in Database
-        self.storage.create_scan(scan_id, target, profile_name, scope_snapshot)
+        # 2. Register Scan in Database if fresh
+        if not ckpt:
+            self.storage.create_scan(scan_id, target, profile_name, scope_snapshot)
 
-        # 3. Stage 1: Asset Discovery
-        self.logger.info("[1/7] Running Asset & Subdomain Discovery...")
-        discovery_mod = SubdomainDiscoveryModule(
-            scope_enforcer=self.scope_enforcer,
-            exec_manager=self.exec_manager
-        )
-        discovery_res = discovery_mod.run_scoped([target])
-        discovered_assets: List[DiscoveredAsset] = discovery_res.data or [DiscoveredAsset(host=target, in_scope=True)]
+        # 3. Stage 1: Asset Discovery (or Subdomain List Input / Resume)
+        discovered_assets: List[DiscoveredAsset] = []
+        if subdomains_file and os.path.exists(subdomains_file):
+            self.logger.info(f"Loading pre-collected subdomains from file: {subdomains_file}")
+            with open(subdomains_file, "r", encoding="utf-8") as f:
+                subs = [line.strip().lower() for line in f if line.strip() and not line.startswith("#")]
+            for s in set(subs):
+                dec = self.scope_enforcer.validator.validate_host(s)
+                discovered_assets.append(DiscoveredAsset(
+                    host=s,
+                    asset_type="subdomain" if s != target else "apex",
+                    source="subdomain_file",
+                    in_scope=dec.in_scope,
+                    scope_reason=dec.reason
+                ))
+            self.logger.info(f"Loaded {len(discovered_assets)} subdomains from file. Skipping passive recon.")
+            last_stage = "discovery"
+            self.storage.save_checkpoint(scan_id, target, profile_name, "discovery", {"hosts": [a.host for a in discovered_assets]})
+        elif last_stage in ("discovery", "dns", "ports", "http", "vulnerability"):
+            # Restore from checkpoint or database
+            cached_hosts = saved_state.get("hosts", [])
+            if cached_hosts:
+                for h in cached_hosts:
+                    dec = self.scope_enforcer.validator.validate_host(h)
+                    discovered_assets.append(DiscoveredAsset(host=h, in_scope=dec.in_scope, scope_reason=dec.reason))
+            else:
+                db_assets = self.storage.get_scan_data(scan_id).get("assets", [])
+                for a in db_assets:
+                    discovered_assets.append(DiscoveredAsset(host=a["host"], in_scope=bool(a["in_scope"])))
+            self.logger.info(f"Restored {len(discovered_assets)} assets from checkpoint. Skipping discovery.")
+        else:
+            self.logger.info("[1/7] Running Asset & Subdomain Discovery...")
+            discovery_mod = SubdomainDiscoveryModule(
+                scope_enforcer=self.scope_enforcer,
+                exec_manager=self.exec_manager
+            )
+            discovery_res = discovery_mod.run_scoped([target])
+            discovered_assets = discovery_res.data or [DiscoveredAsset(host=target, in_scope=True)]
+            self.storage.save_checkpoint(scan_id, target, profile_name, "discovery", {"hosts": [a.host for a in discovered_assets]})
+
         in_scope_hosts = [a.host for a in discovered_assets if a.in_scope]
         self.logger.info(f"Discovered {len(discovered_assets)} assets ({len(in_scope_hosts)} authorized in-scope).")
 
         # 4. Stage 2: DNS Resolution & IP Boundary Check
-        self.logger.info("[2/7] Running DNS Intelligence & Boundary Checks...")
-        dns_mod = DnsIntelligenceModule(
-            scope_enforcer=self.scope_enforcer,
-            exec_manager=self.exec_manager
-        )
-        dns_res = dns_mod.run_scoped(in_scope_hosts)
-        dns_records: List[DnsRecord] = dns_res.data or []
-        self.logger.info(f"Resolved {len(dns_records)} DNS records.")
+        dns_records: List[DnsRecord] = []
+        if last_stage in ("dns", "ports", "http", "vulnerability"):
+            db_dns = self.storage.get_scan_data(scan_id).get("dns_records", [])
+            dns_records = [DnsRecord(host=d["host"], record_type=d["record_type"], record_value=d["record_value"], is_cdn=bool(d["is_cdn"])) for d in db_dns]
+            self.logger.info(f"Restored {len(dns_records)} DNS records from checkpoint. Skipping DNS.")
+        else:
+            self.logger.info("[2/7] Running DNS Intelligence & Boundary Checks...")
+            dns_mod = DnsIntelligenceModule(
+                scope_enforcer=self.scope_enforcer,
+                exec_manager=self.exec_manager
+            )
+            dns_res = dns_mod.run_scoped(in_scope_hosts)
+            dns_records = dns_res.data or []
+            self.storage.save_checkpoint(scan_id, target, profile_name, "dns", {"hosts": in_scope_hosts})
+            self.logger.info(f"Resolved {len(dns_records)} DNS records.")
 
         # 5. Stage 3: Port & Network Services Probing
         services: List[ServicePort] = []
         if "ports" in profile.get("stages", []):
-            self.logger.info("[3/7] Running Port & Service Discovery...")
-            port_mod = PortScannerModule(
-                scope_enforcer=self.scope_enforcer,
-                exec_manager=self.exec_manager
-            )
-            port_res = port_mod.run_scoped(in_scope_hosts)
-            services = port_res.data or []
-            self.logger.info(f"Identified {len(services)} open network services.")
+            if last_stage in ("ports", "http", "vulnerability"):
+                db_services = self.storage.get_scan_data(scan_id).get("services", [])
+                services = [ServicePort(host=s["host"], port=s["port"], protocol=s["protocol"], service_name=s["service_name"]) for s in db_services]
+                self.logger.info(f"Restored {len(services)} services from checkpoint. Skipping port scan.")
+            else:
+                self.logger.info("[3/7] Running Port & Service Discovery...")
+                port_mod = PortScannerModule(
+                    scope_enforcer=self.scope_enforcer,
+                    exec_manager=self.exec_manager
+                )
+                port_res = port_mod.run_scoped(in_scope_hosts)
+                services = port_res.data or []
+                self.storage.save_checkpoint(scan_id, target, profile_name, "ports", {"hosts": in_scope_hosts})
+                self.logger.info(f"Identified {len(services)} open network services.")
 
         # 6. Stage 4: Web Probing & Tech Fingerprinting
         endpoints: List[WebEndpoint] = []
         if "http" in profile.get("stages", []):
-            self.logger.info("[4/7] Probing Web Services & Fingerprinting Technologies...")
-            http_targets = [f"https://{h}" for h in in_scope_hosts] + [f"http://{h}" for h in in_scope_hosts]
-            http_mod = HttpProberModule(
-                scope_enforcer=self.scope_enforcer,
-                exec_manager=self.exec_manager
-            )
-            http_res = http_mod.run_scoped(http_targets)
-            endpoints = http_res.data or []
-            self.logger.info(f"Identified {len(endpoints)} active web endpoints.")
+            if last_stage in ("http", "vulnerability"):
+                db_eps = self.storage.get_scan_data(scan_id).get("web_endpoints", [])
+                endpoints = [WebEndpoint(url=e["url"], host=e["host"], port=443 if e["url"].startswith("https") else 80, status_code=e["status_code"], title=e["title"], technologies=e["technologies"]) for e in db_eps]
+                self.logger.info(f"Restored {len(endpoints)} endpoints from checkpoint. Skipping HTTP probing.")
+            else:
+                self.logger.info("[4/7] Probing Web Services & Fingerprinting Technologies...")
+                http_targets = [f"https://{h}" for h in in_scope_hosts] + [f"http://{h}" for h in in_scope_hosts]
+                http_mod = HttpProberModule(
+                    scope_enforcer=self.scope_enforcer,
+                    exec_manager=self.exec_manager
+                )
+                http_res = http_mod.run_scoped(http_targets)
+                endpoints = http_res.data or []
+                self.storage.save_checkpoint(scan_id, target, profile_name, "http", {"hosts": in_scope_hosts})
+                self.logger.info(f"Identified {len(endpoints)} active web endpoints.")
 
         # 7. Stage 5: Asset Classification & Correlation
         self.logger.info("[5/7] Executing Asset Classification & Correlation Engines...")
@@ -184,6 +255,7 @@ class AssessmentOrchestrator:
         self.storage.save_web_endpoints(scan_id, endpoints)
         self.storage.save_findings(scan_id, findings, finding_scores)
         self.storage.complete_scan(scan_id, "completed")
+        self.storage.clear_checkpoint(scan_id, target)
 
         # Check for historical previous scan for target to compute diff
         historical_diff_data = {}

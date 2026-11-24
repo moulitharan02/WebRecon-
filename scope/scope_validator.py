@@ -269,7 +269,28 @@ class ScopeValidator:
                     target_type="ip"
                 )
 
-        # 3. Third-party CDN check (protection)
+        # 3. In-scope IP check (Explicitly authorized IPs must take precedence over generic CDN exclusion)
+        if ip_obj in self.in_scope_ips:
+            return ScopeDecision(
+                target=ip_str,
+                in_scope=True,
+                reason="Explicitly listed in in_scope.ips",
+                matched_rule=ip_str,
+                target_type="ip"
+            )
+
+        # 4. In-scope CIDR check (Explicitly authorized CIDR must take precedence)
+        for net in self.in_scope_cidrs:
+            if ip_obj in net:
+                return ScopeDecision(
+                    target=ip_str,
+                    in_scope=True,
+                    reason=f"Belongs to in-scope CIDR {net}",
+                    matched_rule=str(net),
+                    target_type="ip"
+                )
+
+        # 5. Third-party CDN check (Protection for unlisted/resolved shared infrastructure)
         if self.exclude_known_cdns and isinstance(ip_obj, ipaddress.IPv4Address):
             for cdn_net in self.CDN_NETWORKS:
                 if ip_obj in cdn_net:
@@ -280,27 +301,6 @@ class ScopeValidator:
                         matched_rule=f"CDN:{cdn_net}",
                         target_type="ip"
                     )
-
-        # 4. In-scope IP check
-        if ip_obj in self.in_scope_ips:
-            return ScopeDecision(
-                target=ip_str,
-                in_scope=True,
-                reason="Explicitly listed in in_scope.ips",
-                matched_rule=ip_str,
-                target_type="ip"
-            )
-
-        # 5. In-scope CIDR check
-        for net in self.in_scope_cidrs:
-            if ip_obj in net:
-                return ScopeDecision(
-                    target=ip_str,
-                    in_scope=True,
-                    reason=f"Belongs to in-scope CIDR {net}",
-                    matched_rule=str(net),
-                    target_type="ip"
-                )
 
         # If no explicit IP/CIDR rules exist, but domains exist, IP alone cannot be verified without host context
         if not self.in_scope_ips and not self.in_scope_cidrs:
