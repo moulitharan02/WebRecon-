@@ -1,3 +1,10 @@
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.pytest_cache/
+.pytest_cache/
+
 # IDE and Editor files
 .claude/
 .vscode/
