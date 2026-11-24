@@ -1,0 +1,129 @@
+# ReconForge v5.0 - Scan Profiles
+
+profiles:
+  passive:
+    name: "Passive Inventory"
+    description: "OSINT and passive discovery without active traffic to the target."
+    stages:
+      - discovery
+      - passive_dns
+    tools:
+      - subfinder
+      - assetfinder
+      - findomain
+      - waybackurls
+      - gau
+      - crtsh
+      - anubis
+    active_scanning: false
+    rate_limit: 100
+    timeout_seconds: 600
+
+  standard:
+    name: "Standard Assessment"
+    description: "Balanced surface reconnaissance: passive discovery, DNS verification, and web probing."
+    stages:
+      - discovery
+      - dns
+      - tls
+      - http
+    tools:
+      - subfinder
+      - assetfinder
+      - findomain
+      - waybackurls
+      - gau
+      - crtsh
+      - dnsx
+      - tlsx
+      - httpx
+    active_scanning: true
+    rate_limit: 150
+    timeout_seconds: 1200
+
+  deep:
+    name: "Deep Surface Inventory"
+    description: "Standard reconnaissance plus controlled port discovery and endpoint crawling."
+    stages:
+      - discovery
+      - dns
+      - tls
+      - ports
+      - http
+      - crawling
+    tools:
+      - subfinder
+      - assetfinder
+      - findomain
+      - waybackurls
+      - gau
+      - crtsh
+      - dnsx
+      - tlsx
+      - naabu
+      - httpx
+      - katana
+    active_scanning: true
+    rate_limit: 200
+    timeout_seconds: 2400
+
+  vulnerability:
+    name: "Vulnerability Assessment"
+    description: "Direct targeted vulnerability detection with Nuclei on pre-discovered live assets."
+    stages:
+      - http
+      - vulnerability
+    tools:
+      - httpx
+      - nuclei
+    nuclei_tags:
+      - cve
+      - exposure
+      - misconfiguration
+      - default-login
+    nuclei_severities:
+      - critical
+      - high
+      - medium
+      - low
+    active_scanning: true
+    rate_limit: 100
+    timeout_seconds: 1800
+
+  full:
+    name: "Complete Authorized Assessment"
+    description: "Full end-to-end audit: passive discovery, DNS, ports, web probing, intelligence, and vulnerability scan."
+    stages:
+      - discovery
+      - dns
+      - tls
+      - ports
+      - http
+      - crawling
+      - intelligence
+      - vulnerability
+      - diff
+      - report
+    tools:
+      - subfinder
+      - assetfinder
+      - findomain
+      - waybackurls
+      - gau
+      - crtsh
+      - anubis
+      - dnsx
+      - tlsx
+      - naabu
+      - httpx
+      - katana
+      - nuclei
+    nuclei_severities:
+      - critical
+      - high
+      - medium
+      - low
+      - info
+    active_scanning: true
+    rate_limit: 150
+    timeout_seconds: 3600

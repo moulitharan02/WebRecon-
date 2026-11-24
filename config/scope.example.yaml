@@ -1,0 +1,41 @@
+# ReconForge v5.0 - Assessment Scope Specification
+# Use this configuration to define explicit authorization boundaries.
+
+scope:
+  name: "Target Assessment Scope"
+  organization: "Authorized Target Org"
+  assessment_id: "RF-2026-001"
+  strict_mode: true              # When true, reject any target whose scope is ambiguous
+
+  in_scope:
+    domains:
+      - "example.com"            # Exact apex domain
+      - "*.example.com"          # Wildcard subdomains
+    ips:
+      - "192.0.2.10"
+      - "198.51.100.25"
+    cidrs:
+      - "192.0.2.0/24"
+
+  out_of_scope:
+    domains:
+      - "payments.thirdparty.com"
+      - "partners.example.com"
+      - "*.corp.internal"
+    ips:
+      - "192.0.2.254"
+    cidrs: []
+
+  exclusions:
+    hosts:
+      - "excluded.example.com"
+      - "do-not-scan.example.com"
+    paths:
+      - "/logout"
+      - "/signout"
+      - "/api/v1/delete"
+      - "/destructive-action"
+
+  third_party_protection:
+    exclude_known_cdns: true     # Do not scan Akamai, Cloudflare, Fastly, AWS CloudFront IP blocks
+    disallow_external_redirects: true

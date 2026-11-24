@@ -1,0 +1,52 @@
+# ReconForge v5.0 - Global Settings
+
+app:
+  name: "ReconForge"
+  version: "5.0.0"
+  edition: "Professional"
+  author: "ReconForge Security"
+
+paths:
+  workspace_dir: "~/.reconforge"
+  results_dir: "ReconForge_Results"
+  log_file: "~/.reconforge/reconforge.log"
+  database_file: "~/.reconforge/reconforge.db"
+  checkpoints_dir: "~/.reconforge/checkpoints"
+
+execution:
+  max_parallel_jobs: 10
+  default_timeout_seconds: 300
+  rate_limit_per_second: 150
+  retry_attempts: 2
+  retry_backoff_seconds: 2
+  allow_unprivileged: true
+
+logging:
+  level: "INFO"           # DEBUG, INFO, WARNING, ERROR, CRITICAL
+  log_to_file: true
+  log_to_console: true
+  colorize_console: true
+
+notifications:
+  enabled: false
+  telegram:
+    bot_token: ""
+    chat_id: ""
+  discord:
+    webhook_url: ""
+  slack:
+    webhook_url: ""
+
+api_keys:
+  shodan: ""
+  virustotal: ""
+  securitytrails: ""
+  censys: ""
+
+ai:
+  enabled: false
+  provider: "ollama"
+  ollama:
+    base_url: "http://127.0.0.1:11434"
+    model: "llama3"
+    timeout_seconds: 60

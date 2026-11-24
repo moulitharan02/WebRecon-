@@ -1,0 +1,90 @@
+# ReconForge v5.0 - Tool Definitions & Command Templates
+
+tools:
+  subfinder:
+    binary: "subfinder"
+    category: "discovery"
+    default_args: ["-all", "-silent"]
+    output_flag: "-o"
+    timeout_seconds: 300
+    mandatory: false
+
+  assetfinder:
+    binary: "assetfinder"
+    category: "discovery"
+    default_args: ["--subs-only"]
+    output_flag: ""
+    timeout_seconds: 300
+    mandatory: false
+
+  findomain:
+    binary: "findomain"
+    category: "discovery"
+    default_args: ["-q"]
+    output_flag: "-u"
+    timeout_seconds: 300
+    mandatory: false
+
+  waybackurls:
+    binary: "waybackurls"
+    category: "crawling"
+    default_args: []
+    output_flag: ""
+    timeout_seconds: 300
+    mandatory: false
+
+  gau:
+    binary: "gau"
+    category: "crawling"
+    default_args: ["--subs"]
+    output_flag: ""
+    timeout_seconds: 300
+    mandatory: false
+
+  dnsx:
+    binary: "dnsx"
+    category: "dns"
+    default_args: ["-silent", "-a", "-aaaa", "-cname", "-mx", "-txt", "-resp-only", "-json"]
+    output_flag: "-o"
+    timeout_seconds: 300
+    mandatory: false
+
+  tlsx:
+    binary: "tlsx"
+    category: "tls"
+    default_args: ["-silent", "-san", "-cn", "-json"]
+    output_flag: "-o"
+    timeout_seconds: 300
+    mandatory: false
+
+  naabu:
+    binary: "naabu"
+    category: "ports"
+    default_args: ["-exclude-cdn", "-top-ports", "1000", "-rate", "300", "-silent"]
+    output_flag: "-o"
+    timeout_seconds: 600
+    mandatory: false
+
+  httpx:
+    binary: "httpx"
+    category: "http"
+    default_args: ["-silent", "-follow-redirects", "-status-code", "-title", "-tech-detect", "-json"]
+    output_flag: "-o"
+    timeout_seconds: 600
+    mandatory: false
+
+  katana:
+    binary: "katana"
+    category: "crawling"
+    default_args: ["-silent", "-depth", "2", "-crawl-scope", "in-scope", "-json"]
+    output_flag: "-o"
+    timeout_seconds: 600
+    mandatory: false
+
+  nuclei:
+    binary: "nuclei"
+    category: "vulnerability"
+    default_args: ["-jsonl", "-rate-limit", "150", "-bulk-size", "25", "-c", "25"]
+    output_flag: "-o"
+    timeout_seconds: 1800
+    mandatory: false
